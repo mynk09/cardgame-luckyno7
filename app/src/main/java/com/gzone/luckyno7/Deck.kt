@@ -50,7 +50,9 @@ class Deck {
     /** Returns the number of cards left in the deck */
     fun remainingCards(): Int = cards.size
 
-    /** Alias for remainingCards */
-    fun cardsLeft(): Int = remainingCards()
-    fun peekTop(): Card? = cards.lastOrNull()
+    fun refill(discards: List<Card>) {
+        check(cards.isEmpty())
+        cards.addAll(discards)
+        shuffle()
+    }
 }
