@@ -2,6 +2,10 @@
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,7 +15,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -34,6 +45,8 @@ private val muted = Color(0xFFE5C1CA)
 private val wine = Color(0xFF310D20)
 private val line = gold.copy(alpha = .28f)
 private val panel = RoundedCornerShape(24.dp)
+private enum class Target { DECK, DISCARD }
+private data class CardDrag(val rank: Value, val finger: Offset)
 
 @Composable
 fun CardGameScreen(viewModel: GameViewModel = viewModel()) {
@@ -43,7 +56,16 @@ fun CardGameScreen(viewModel: GameViewModel = viewModel()) {
     val playing = game.phase == Phase.PLAY
     val review = game.phase == Phase.REVIEW
     var rank by rememberSaveable(game.deal, game.round, player.id, game.phase) { mutableStateOf<Value?>(null) }
-    val selected = player.hand.filter { it.value == rank }.toSet()
+    var dragging by remember(game.phase, player.id) { mutableStateOf<CardDrag?>(null) }
+    var deckBounds by remember { mutableStateOf(Rect.Zero) }
+    var discardBounds by remember { mutableStateOf(Rect.Zero) }
+    val selected = player.hand.filter { it.value == (dragging?.rank ?: rank) }.toSet()
+    fun target(point: Offset): Target? = when {
+        game.remaining > 0 && point in deckBounds -> Target.DECK
+        game.available.isNotEmpty() && point in discardBounds -> Target.DISCARD
+        else -> null
+    }
+    val hovered = dragging?.let { target(it.finger) }
     fun take(deck: Boolean) {
         game.discardAndDraw(selected, deck)
         rank = null
@@ -93,12 +115,14 @@ fun CardGameScreen(viewModel: GameViewModel = viewModel()) {
                     Spacer(Modifier.height(14.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         val ready = playing && selected.isNotEmpty()
-                        Pile("Deck · ${game.remaining}", ready && game.remaining > 0, { take(true) }) {
+                        Pile("Deck · ${game.remaining}", ready && game.remaining > 0, { take(true) },
+                            hovered == Target.DECK, { deckBounds = it }) {
                             Back(72.dp)
                         }
                         val group = game.available
                         Pile(if (group.isEmpty()) "No discard" else "Discard · ${group.size}",
-                            ready && group.isNotEmpty(), { take(false) }) {
+                            ready && group.isNotEmpty(), { take(false) },
+                            hovered == Target.DISCARD, { discardBounds = it }) {
                             if (group.isEmpty()) {
                                 Box(Modifier.size(72.dp, 100.dp).border(1.dp, line, RoundedCornerShape(7.dp)),
                                     contentAlignment = Alignment.Center) {
@@ -140,7 +164,35 @@ fun CardGameScreen(viewModel: GameViewModel = viewModel()) {
                                 val chosen = card in selected
                                 val highlighted = chosen || card in game.drawn
                                 val lift by animateDpAsState(if (highlighted) (-10).dp else 0.dp, label = "lift")
-                                Box(Modifier.padding(top = 11.dp).offset(y = lift)
+                                var origin by remember { mutableStateOf(Offset.Zero) }
+                                Box(Modifier.onGloballyPositioned { origin = it.positionInRoot() }
+                                    .pointerInput(card, playing, player) {
+                                        if (!playing) return@pointerInput
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            // Leave horizontal swipes to the scrollable hand.
+                                            val start = awaitVerticalTouchSlopOrCancellation(down.id) { change, dy ->
+                                                if (dy < 0) change.consume()
+                                            } ?: return@awaitEachGesture
+                                            val cards = player.hand.filter { it.value == card.value }.toSet()
+                                            dragging = CardDrag(card.value, origin + start.position)
+                                            try {
+                                                val released = drag(start.id) { change ->
+                                                    change.consume()
+                                                    dragging = CardDrag(card.value, origin + change.position)
+                                                }
+                                                val pile = dragging?.let { target(it.finger) }
+                                                if (released && pile != null) {
+                                                    game.discardAndDraw(cards, pile == Target.DECK)
+                                                    rank = null
+                                                }
+                                            } finally {
+                                                dragging = null
+                                            }
+                                        }
+                                    }
+                                    .alpha(if (chosen && dragging != null) .35f else 1f)
+                                    .padding(top = 11.dp).offset(y = lift)
                                     .clip(RoundedCornerShape(6.dp))
                                     .then(if (highlighted) Modifier.border(3.dp, gold, RoundedCornerShape(6.dp)) else Modifier)
                                     .semantics { this.selected = chosen }
@@ -152,16 +204,32 @@ fun CardGameScreen(viewModel: GameViewModel = viewModel()) {
                     }
                     Text(when {
                         review -> "You picked up " + game.drawn.joinToString { it.value.display + it.suit.symbol }
-                        selected.isEmpty() -> "Tap a card to select its whole rank."
+                        hovered == Target.DECK -> "Release to draw one card"
+                        hovered == Target.DISCARD -> "Release to take the whole discard"
+                        dragging != null -> "Drag onto a highlighted pile"
+                        selected.isEmpty() -> "Drag a card to a pile or tap to select its rank."
                         else -> "Discard ${selected.size} · Tap a highlighted pile to draw."
                     }, color = cream, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
                     when {
                         review -> Action("End turn  →") { game.pass() }
-                        selected.isNotEmpty() -> Action("Clear selection") { rank = null }
+                        rank != null -> Action("Clear selection") { rank = null }
                         game.canCheck -> Action("Call Check") { dialog = "Call Check?" }
                         else -> Text("Check unlocks in round 4", color = muted,
                             modifier = Modifier.padding(vertical = 14.dp))
                     }
+                }
+            }
+        }
+        dragging?.let { motion ->
+            var origin by remember { mutableStateOf(Offset.Zero) }
+            Box(Modifier.matchParentSize().onGloballyPositioned { origin = it.positionInRoot() }) {
+                Row(Modifier.offset {
+                    val point = motion.finger - origin
+                    IntOffset(point.x.toInt() - (30 + 9 * (selected.size - 1)).dp.roundToPx(),
+                        point.y.toInt() - 78.dp.roundToPx())
+                }.clearAndSetSemantics {},
+                    horizontalArrangement = Arrangement.spacedBy((-42).dp)) {
+                    selected.forEach { Face(it, 60.dp) }
                 }
             }
         }
@@ -238,12 +306,15 @@ private fun Face(card: Card, width: Dp) {
 }
 
 @Composable
-private fun Pile(title: String, enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Column(Modifier.clip(panel).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 6.dp),
+private fun Pile(title: String, enabled: Boolean, onClick: () -> Unit,
+                 hovered: Boolean, onBounds: (Rect) -> Unit, content: @Composable () -> Unit) {
+    Column(Modifier.onGloballyPositioned { onBounds(it.boundsInRoot()) }
+        .clip(panel).background(if (hovered) gold else Color.Transparent)
+        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.border(2.dp, if (enabled) gold else Color.Transparent, RoundedCornerShape(12.dp))
             .padding(6.dp)) { content() }
-        Text(title, color = if (enabled) gold else cream, fontWeight = FontWeight.Medium)
+        Text(title, color = if (hovered) wine else if (enabled) gold else cream, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -304,7 +375,7 @@ private fun GameDialog(title: String, game: GameViewModel, close: () -> Unit, cl
 
 Aim for the lowest total. Aces count 1, Jacks 11, Queens 12 and Kings 13. Sevens are worth zero.
 
-Tap a card to select all cards of its rank, then tap the deck for one fresh card or take the entire previous discard. Swipe long hands to see more cards.
+Drag a card onto the deck for one fresh card or onto the previous discard to take the whole group. All cards of the same rank move together. You can also tap a card and then a pile. Swipe sideways to see long hands.
 
 From round 4, call Check before playing. You must beat everyone. A tie or a higher total costs you 50 points.
 
