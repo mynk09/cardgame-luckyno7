@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.LuckyNo7" parent="android:Theme.Material.Light.NoActionBar" />
+    <color name="launch_wine">#310D20</color>
+
+    <style name="LuckyLaunchBase" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:statusBarColor">@color/launch_wine</item>
+        <item name="android:navigationBarColor">@color/launch_wine</item>
+    </style>
+
+    <style name="Theme.LuckyNo7" parent="LuckyLaunchBase" />
 </resources>

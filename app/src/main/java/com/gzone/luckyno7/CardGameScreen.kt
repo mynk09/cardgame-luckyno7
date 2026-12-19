@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.*
@@ -58,7 +59,7 @@ fun CardGameScreen(viewModel: GameViewModel = viewModel()) {
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Lucky No. 7", color = gold, fontSize = 30.sp, fontFamily = FontFamily.Serif,
+                Text(stringResource(R.string.app_name), color = gold, fontSize = 30.sp, fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 TextButton(onClick = { dialog = "Rules" }) { Text("Rules", color = cream) }
                 TextButton(onClick = { dialog = "New game" }) { Text("New game", color = cream) }

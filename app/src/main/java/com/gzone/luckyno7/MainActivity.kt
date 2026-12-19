@@ -5,10 +5,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.gzone.luckyno7.ui.theme.LuckyNo7Theme
 
 class MainActivity : ComponentActivity() {
@@ -20,11 +20,12 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             LuckyNo7Theme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    CardGameScreen()
+                var launching by remember { mutableStateOf(savedInstanceState == null) }
+                Box {
+                    Box(if (launching) Modifier.clearAndSetSemantics {} else Modifier) {
+                        CardGameScreen()
+                    }
+                    if (launching) LaunchScreen { launching = false }
                 }
             }
         }

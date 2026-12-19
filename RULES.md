@@ -1,4 +1,4 @@
-# Lucky No. 7
+# Lucky7
 
 Be the last player left with fewer than **100 penalty points**. Each deal starts with five cards. Try to lower your hand total as quickly as possible so you can call **Check** or beat someone else's call.
 

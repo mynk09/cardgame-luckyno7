@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.LuckyNo7" parent="LuckyLaunchBase">
+        <item name="android:windowBackground">@color/launch_wine</item>
+        <item name="android:windowSplashScreenBackground">@color/launch_wine</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>

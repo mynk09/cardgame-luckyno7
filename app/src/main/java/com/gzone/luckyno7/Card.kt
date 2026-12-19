@@ -44,7 +44,7 @@ data class Card(val suit: Suit, val value: Value) {
             Value.FOUR -> 4
             Value.FIVE -> 5
             Value.SIX -> 6
-            Value.SEVEN -> 0 // Lucky No. 7 rule
+            Value.SEVEN -> 0 // Lucky7 rule
             Value.EIGHT -> 8
             Value.NINE -> 9
             Value.TEN -> 10
