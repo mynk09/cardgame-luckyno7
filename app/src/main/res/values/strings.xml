@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">LuckyNo7</string>
+    <string name="app_name">Lucky7</string>
+    <string name="loading_game">Dealing cards…</string>
 </resources>
